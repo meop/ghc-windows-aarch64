@@ -477,7 +477,7 @@ try {
     # As Hadrian (RunTest.hs): have_llvm when llc is on PATH. The make driver never sets it, and without it the
     # driver has no llvm/optllvm ways, so WAY=optllvm runs nothing under LLVM.
     $llc = Get-Command llc -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    $extraOpts += " -e config.have_llvm=$(if ($llc) { True } else { False })"
+    $extraOpts += " -e config.have_llvm=$(if ($llc) { 'True' } else { 'False' })"
     State "coverage: llc $(if ($llc) { $llc.Source } else { not on PATH })" | Out-Null
     State "coverage: ghc --info Have native code generator=$(if ($haveNcg) { 'YES' } else { 'not YES' }); ghc +RTS --info RTS way='$rtsWay'; EXTRA_RUNTEST_OPTS='$extraOpts'" | Out-Null
 
