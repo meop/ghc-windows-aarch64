@@ -25,6 +25,15 @@ on:
         description: 'Run only these tests, space-separated (empty: all)'
         required: false
         default: ''
+      make:
+        description: 'Extra make variables for the testsuite, e.g. WAY=optllvm (empty: none)'
+        required: false
+        default: ''
+      llvm:
+        description: 'Put llc and opt from the official LLVM 20.1.8 Windows ARM64 tarball on PATH (for -fllvm ways)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -107,12 +116,29 @@ jobs:
         with:
           python-version: '3.13'
 
+      # Only llc.exe and opt.exe go on PATH: the whole LLVM bin would put clang 20 in front of the tests' cc (T60).
+      - name: LLVM llc and opt
+        if: inputs.llvm
+        shell: pwsh
+        run: |
+          $f = 'clang+llvm-20.1.8-aarch64-pc-windows-msvc.tar.xz'
+          curl.exe -sSfL -o "$env:RUNNER_TEMP\$f" "https://github.com/llvm/llvm-project/releases/download/llvmorg-20.1.8/$f"
+          $h = (Get-FileHash "$env:RUNNER_TEMP\$f" -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne '0df3e81e8fe26370dd2b60b9e009d81cd130d3fdc41b257434aa663c5d9f0c13') { throw "sha256 $h" }
+          $d = "$env:RUNNER_TEMP\llvm-llc-opt"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          tar -xf "$env:RUNNER_TEMP\$f" -C $d --strip-components 2 '*/bin/llc.exe' '*/bin/opt.exe'
+          Remove-Item "$env:RUNNER_TEMP\$f"
+          & "$d\llc.exe" --version | Select-String 'LLVM version'
+          $d | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
       - name: Run the testsuite
         shell: pwsh
         env:
           SPEED: ${{ inputs.speed || '1' }}
           THREADS: ${{ inputs.threads || '3' }}
           TESTS: ${{ inputs.tests }}
+          MAKE_VARS: ${{ inputs.make }}
           MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
         run: |
           $python = Join-Path $env:pythonLocation 'python.exe'
@@ -125,7 +151,7 @@ jobs:
           ./scripts/testsuite-on-host.ps1 -Archive $env:TREE_ARCHIVE -Tools $env:TOOLS_ZIP `
             -Work "$env:RUNNER_TEMP\testsuite" -Msys2 $env:MSYS2_LOCATION -Python $python -Ghc $env:GHC `
             -Speed ([int] $env:SPEED) -Threads ([int] $env:THREADS) `
-            -ExpectTree $env:EXPECT_TREE -ExpectGhc $env:EXPECT_GHC -Only $env:TESTS
+            -ExpectTree $env:EXPECT_TREE -ExpectGhc $env:EXPECT_GHC -Only $env:TESTS -Make $env:MAKE_VARS
           # make exits 2 when a test fails; that fails this step, and the summary step says which.
 
       - name: Summary

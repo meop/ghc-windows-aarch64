@@ -143,7 +143,8 @@ param(
     [int] $LogEveryMinutes = 10,
     [int] $ProcessMemoryMB = 4096,               # per-process commit cap (job object); 0 = no cap
     [switch] $NoTimeline,                        # no -v3, no timeline.tsv
-    [switch] $NoIservSweep                       # do not delete finished ghc*_tmp_*\*.iserv files during the run
+    [switch] $NoIservSweep,                      # do not delete finished ghc*_tmp_*\*.iserv files during the run
+    [string] $Make = ''                          # extra make variables, e.g. 'WAY=optllvm'
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -599,7 +600,7 @@ printf 'python3-version=%s\n' "$(python3 -c 'import sys; print(sys.version.split
            "THREADS=$Threads SPEED=$Speed SUMMARY_FILE='$(MsysPath (Join-Path $logs 'summary.txt'))' " +
            "JUNIT_FILE='$(MsysPath (Join-Path $logs 'junit.xml'))' " +
            "METRICS_FILE='$(MsysPath $metrics)' " +
-           "EXTRA_RUNTEST_OPTS='$runOpts' $verbose$toolVars$only"
+           "EXTRA_RUNTEST_OPTS='$runOpts' $verbose$toolVars$only" + $(if ($Make) { " $Make" } else { '' })
     State "env: TEST_HC=$(MsysPath $ghc) exported to the make child (msys form, as passed to make)" | Out-Null
     State "running: $cmd" | Out-Null
     # The command goes in a script, run by a login shell like shell-check.sh above (no quoting layer for the -e option).
