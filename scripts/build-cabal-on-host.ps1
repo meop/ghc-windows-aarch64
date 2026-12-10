@@ -123,9 +123,9 @@ Check "cabal get cabal-install-$BuildVersion" {
 
     # Stored patches are per exact version (<name>-<version>.patch). A patch
     # only reaches this build if the solver can actually pick its version:
-    # cabal-install needs a current Cabal, so the Cabal 3.12 patch that
-    # hadolint's build uses must not be forced in here, while network's
-    # bounds still admit 3.2.9. Probe each patch with a version constraint
+    # a patch for an older version of a package cabal-install needs must not
+    # be forced in here, while network's bounds still admit 3.2.9. Probe
+    # each patch with a version constraint
     # on its own, keep the ones that solve, and apply only those.
     $patched = @()
     $patchConstraints = @()

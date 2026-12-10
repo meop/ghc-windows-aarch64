@@ -14,9 +14,9 @@ on:
       packages:
         description: 'Hackage packages to build and test, space-separated'
         required: false
-        default: 'ShellCheck-0.11.0 hadolint-2.15.1'
+        default: 'ShellCheck-0.11.0 hadolint-2.16.1'
       hadolint-repo:
-        description: 'GitHub repo to build hadolint from instead of Hackage, e.g. meop/hadolint (empty: Hackage). Drops the Cabal 3.12.1.0 patch.'
+        description: 'GitHub repo to build hadolint from instead of Hackage, e.g. meop/hadolint (empty: Hackage).'
         required: false
       hadolint-ref:
         description: 'Commit or branch of hadolint-repo'
@@ -71,8 +71,6 @@ jobs:
           New-Item -ItemType Directory -Force "$root\install", "$root\patches" | Out-Null
           tar -xzf (Get-ChildItem 'ghc-*-aarch64-unknown-mingw32.tar.gz').FullName -C "$root\install"
           Copy-Item "$env:GITHUB_WORKSPACE\scripts\patches\*.patch" "$root\patches"
-          # A hadolint that allows Cabal >= 3.16 must build without the Cabal 3.12 patch.
-          if ($env:HADOLINT_REPO) { Remove-Item "$root\patches\Cabal-3.12.1.0.patch" }
           "ROOT=$root" >> $env:GITHUB_ENV
           "GHC=$((Get-ChildItem "$root\install" -Directory | Select-Object -First 1).FullName)\bin\ghc.exe" >> $env:GITHUB_ENV
           "HSC2HS_ARCHIVE=$((Get-ChildItem 'hsc2hs-*.tar.gz').FullName)" >> $env:GITHUB_ENV
@@ -100,7 +98,7 @@ jobs:
       - name: Build and test packages
         shell: pwsh
         env:
-          PACKAGES: ${{ inputs.packages || 'ShellCheck-0.11.0 hadolint-2.15.1' }}
+          PACKAGES: ${{ inputs.packages || 'ShellCheck-0.11.0 hadolint-2.16.1' }}
           HADOLINT_REPO: ${{ inputs.hadolint-repo }}
         run: |
           $failed = @()
