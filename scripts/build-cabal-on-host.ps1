@@ -1,24 +1,18 @@
-# Runs on the Windows AArch64 host (copied there by build-cabal-on-host.sh).
-# Builds a native AArch64 cabal.exe with the GHC that test-on-host.ps1
-# installed. cabal publishes no Windows AArch64 build, so the official x64
-# cabal.exe drives this first build under Windows' x64 emulation; it only
-# orchestrates, and every compile runs on the native AArch64 GHC. Then the
-# native cabal builds itself again as a check that it works.
+# cabal publishes no Windows AArch64 build, so an x64 cabal.exe drives the
+# first build under emulation; every compile runs on the native GHC.
 param(
     [Parameter(Mandatory)] [string] $Ghc,
     [Parameter(Mandatory)] [string] $Work,
     [Parameter(Mandatory)] [string] $CabalVersion,
     [Parameter(Mandatory)] [string] $CabalSha256,
-    # The cabal-install to build, from Hackage, which can lag the binary releases.
+    # Hackage can lag the binary releases.
     [Parameter(Mandatory)] [string] $BuildVersion,
     # A GHC development snapshot ships boot libraries newer than released
-    # packages' bounds allow; relax only those.
+    # packages' bounds allow.
     [string] $AllowNewer = 'base,ghc-prim,ghc-bignum,template-haskell,containers,time,deepseq,bytestring,text,directory,filepath,process,Win32,array,os-string,file-io,stm,mtl,transformers,parsec,exceptions,binary,semaphore-compat',
-    # GHC's own copy of hsc2hs (utils/hsc2hs), which has Windows AArch64
-    # support that the Hackage release (0.68.10) lacks.
+    # GHC's utils/hsc2hs; the Hackage release (0.68.10) lacks Windows AArch64.
     [Parameter(Mandatory)] [string] $Hsc2hsArchive,
-    # Directory of <package>-<version>.patch files (windows-aarch64/patches):
-    # each package is unpacked into the project and patched.
+    # Directory of <package>-<version>.patch files.
     [Parameter(Mandatory)] [string] $PatchesDir,
     [int] $Jobs = 2
 )
@@ -43,8 +37,6 @@ function Get-PEMachine([string] $path) {
     '0x{0:X4}' -f [BitConverter]::ToUInt16($b, $pe + 4)
 }
 
-# Runs a native command with its output in $Work\logs\<log>.log; throws on a
-# nonzero exit with the last lines of output.
 function Invoke-Logged([string] $log, [string] $exe, [string[]] $argv) {
     $path = Join-Path $Work "logs\$log.log"
     # Collect first: piping no output to Set-Content creates no file.
@@ -59,13 +51,11 @@ function Invoke-Logged([string] $log, [string] $exe, [string[]] $argv) {
 
 New-Item -ItemType Directory -Force (Join-Path $Work 'logs'), (Join-Path $Work 'x64'), (Join-Path $Work 'bin') | Out-Null
 # GHC-built tools (hsc2hs among them) write files in the console code page;
-# over SSH that is a legacy one, so a package with non-ASCII source fails
-# ("cannot encode character"). Use UTF-8, as a UTF-8 desktop setup would.
+# over SSH that is a legacy one, where non-ASCII source fails to encode.
 chcp.com 65001 | Out-Null
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
-# A private cabal directory (store, package index, config), so this leaves
-# no trace in the user's own %APPDATA%\cabal.
+# Leaves the user's own %APPDATA%\cabal alone.
 $env:CABAL_DIR = Join-Path $Work 'cabal-dir'
 
 "ghc: $Ghc ($(& $Ghc --numeric-version), $(Get-PEMachine $Ghc))"
@@ -88,10 +78,8 @@ Check 'cabal update' { Invoke-Logged 'cabal-update' $x64Cabal @('update') | Sele
 $gitSh = Join-Path $env:ProgramFiles 'Git\usr\bin'
 if (Test-Path (Join-Path $gitSh 'sh.exe')) { $env:PATH = "$env:PATH;$gitSh" }
 
-# A project rather than `cabal install cabal-install-X`, so that workarounds
-# can apply: hsc2hs from GHC's tree, hashable seeing ghc-bignum (which GHC
-# master no longer exposes the way hashable expects), and avoiding Template
-# Haskell until the RTS linker supports AArch64 PE.
+# A project, so the workarounds can apply. GHC master no longer exposes
+# ghc-bignum the way hashable expects.
 $project = Join-Path $Work 'project'
 Check "cabal get cabal-install-$BuildVersion" {
     if (Test-Path $project) { Remove-Item -Recurse -Force $project }
@@ -104,8 +92,7 @@ Check "cabal get cabal-install-$BuildVersion" {
         @(
             "packages: cabal-install-$BuildVersion/ hsc2hs/ $(($patchedDirs | ForEach-Object { "$_/" }) -join ' ')"
             "allow-newer: $AllowNewer"
-            # tar 0.6 uses OsPath quasiquotes (0.6.4 also via directory-ospath-streaming);
-            # quasiquotes need Template Haskell, which needs the RTS linker (milestone 3).
+            # tar 0.6 uses OsPath quasiquotes, which need Template Haskell and so the RTS linker.
             'constraints: tar < 0.6'
             $extraConstraints
             'package hashable'
@@ -121,12 +108,8 @@ Check "cabal get cabal-install-$BuildVersion" {
     $inPlan = @{}
     $plan.'install-plan' | ForEach-Object { $inPlan[$_.'pkg-name'] = $_.'pkg-version' }
 
-    # Stored patches are per exact version (<name>-<version>.patch). A patch
-    # only reaches this build if the solver can actually pick its version:
-    # a patch for an older version of a package cabal-install needs must not
-    # be forced in here, while network's bounds still admit 3.2.9. Probe
-    # each patch with a version constraint
-    # on its own, keep the ones that solve, and apply only those.
+    # A patched copy is a local package and forces its version, so a patch
+    # applies only if its version solves on its own.
     $patched = @()
     $patchConstraints = @()
     foreach ($patch in Get-ChildItem $PatchesDir -Filter '*.patch') {
@@ -188,7 +171,6 @@ function Build-Cabal([string] $log, [string] $cabal, [string] $installDir) {
 $nativeCabal = Join-Path $Work 'bin\cabal.exe'
 Check 'build cabal-install with x64 cabal and AArch64 GHC' { Build-Cabal 'build-cabal-1' $x64Cabal (Join-Path $Work 'bin') }
 Check 'native cabal --version' { (Invoke-Logged 'native-version' $nativeCabal @('--version')) -join ' ' }
-# Self-host: the native cabal builds cabal-install again into a second dir.
 Check 'native cabal rebuilds cabal-install' { Build-Cabal 'build-cabal-2' $nativeCabal (Join-Path $Work 'bin-selfhost') }
 
 if ($failed) { "$failed check(s) failed"; exit 1 }

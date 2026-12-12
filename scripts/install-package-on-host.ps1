@@ -1,7 +1,5 @@
-# Runs on the Windows AArch64 host (copied there by install-package-on-host.sh).
-# Builds a Hackage package's executables with the native cabal and GHC from
-# build-cabal-on-host.ps1, reusing that project's workarounds: GHC's hsc2hs,
-# the patched packages, and relaxed bounds for GHC's boot libraries.
+# Uses build-cabal-on-host.ps1's workarounds: GHC's hsc2hs, the patched
+# packages, and relaxed bounds for GHC's boot libraries.
 param(
     [Parameter(Mandatory)] [string] $Package,   # e.g. ShellCheck-0.11.0
     [string[]] $VersionArgs = @('--version'),
@@ -69,9 +67,6 @@ Check "cabal get $Package" {
             Invoke-Logged 'cabal-get' $cabal @('get', $Package) | Out-Null
         }
     } finally { Pop-Location }
-    # GHC's hsc2hs from the cabal-install project, and every stored patch
-    # (windows-aarch64/patches, copied here by install-package-on-host.sh)
-    # applied to a fresh copy of its package.
     $candidates = @()
     foreach ($patch in Get-ChildItem (Join-Path $root 'patches') -Filter '*.patch') {
         $pkg = $patch.BaseName

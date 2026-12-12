@@ -1,11 +1,6 @@
 name: test-testsuite
 
-# Runs GHC's own testsuite (the make driver) natively against a release's GHC,
-# with the release's own test tree (testsuite-<hash>-libs.tar.gz) and test tools
-# (testsuite-tools-<hash>.zip). The runner (scripts/testsuite-on-host.ps1) checks that
-# the compiler and the test tree are the commits the release names. At -Speed 1 and
-# 3 threads a full run took 2 h 45 min on a 4 vCPU / 10 GB Windows 11 ARM64 VM
-# (T43); the job limit is 6 hours.
+# A full run at -Speed 1 and 3 threads takes about 2 h 45 min on 4 vCPUs; the job limit is 6 hours.
 
 on:
   workflow_dispatch:
@@ -48,7 +43,7 @@ jobs:
       - name: Machine
         shell: pwsh
         run: |
-          # The runner refuses to start below 15 GB free; this records what the runner image has.
+          # testsuite-on-host.ps1 refuses to start below 15 GB free.
           Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}}, @{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}
           "processors: $env:NUMBER_OF_PROCESSORS $env:PROCESSOR_ARCHITECTURE"
           $os = Get-CimInstance Win32_OperatingSystem
@@ -82,8 +77,7 @@ jobs:
           $bindist = One 'ghc-*-aarch64-unknown-mingw32.tar.gz'
           $tree = One 'testsuite-*-libs.tar.gz'
           $tools = One 'testsuite-tools-*.zip'
-          # The commits the runner checks: the compiler's is the tag's last part, the tree's is in its file name.
-          # (The tools zip carries the commit of the compiler it was built with, which can differ; it is not checked.)
+          # The tools zip's commit is that of the compiler it was built with, which can differ, so it is not checked.
           if ($tag -notmatch '-([0-9a-f]{7,40})$') { throw "release tag '$tag' does not end in a commit id" }
           $expectGhc = $Matches[1]
           if ($tree.Name -notmatch '^testsuite-([0-9a-f]{7,40})-libs\.tar\.gz$') { throw "cannot read a commit id from $($tree.Name)" }
@@ -101,8 +95,7 @@ jobs:
           "EXPECT_TREE=$expectTree" >> $env:GITHUB_ENV
           "compiler $($ghc[0].Name) (expect $expectGhc); test tree $($tree.Name) (expect $expectTree); tools $($tools.Name)"
 
-      # MSYS2 provides the make, sh and perl the testsuite driver needs (an x86_64 environment, run under
-      # emulation). The hpc tests run hpcrun.pl with the perl found on PATH, and it must be MSYS2's.
+      # The hpc tests run hpcrun.pl with the perl found on PATH, and it must be MSYS2's.
       - uses: msys2/setup-msys2@v2
         id: msys2
         with:
@@ -110,13 +103,12 @@ jobs:
           update: false
           install: make perl
 
-      # A native ARM64 python. The runner copies its python.exe as python3.exe and python.exe for the test shell, and
-      # a copy finds python313.dll through PATH, where setup-python puts the install directory.
+      # A copy of python.exe finds python313.dll through PATH, where setup-python puts the install directory.
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
 
-      # Only llc.exe and opt.exe go on PATH: the whole LLVM bin would put clang 20 in front of the tests' cc (T60).
+      # Only llc.exe and opt.exe go on PATH: the whole LLVM bin would put clang 20 in front of the tests' cc.
       - name: LLVM llc and opt
         if: inputs.llvm
         shell: pwsh
@@ -143,16 +135,13 @@ jobs:
         run: |
           $python = Join-Path $env:pythonLocation 'python.exe'
           if (-not (Test-Path $python)) { throw "no python.exe in $env:pythonLocation" }
-          # The image puts an x64 MinGW (C:\mingw64\bin) and Strawberry Perl on PATH. The testsuite driver appends
-          # the compiler's own mingw\bin to PATH, so an x64 nm or cc found earlier wins (T11155, T27072), and
-          # Strawberry's native perl can run hpcrun.pl before MSYS2's (hpc001, tough, tough2). Drop both.
+          # The testsuite driver appends the compiler's mingw\bin to PATH, so the image's x64 nm or cc would win, and
+          # Strawberry's perl would run hpcrun.pl before MSYS2's.
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and $_ -notmatch '^C:\\(mingw64|Strawberry)\\' }) -join ';'
-          # The runner's defaults apply: 4096 MB per-process memory cap, iserv sweep, timeline.
           ./scripts/testsuite-on-host.ps1 -Archive $env:TREE_ARCHIVE -Tools $env:TOOLS_ZIP `
             -Work "$env:RUNNER_TEMP\testsuite" -Msys2 $env:MSYS2_LOCATION -Python $python -Ghc $env:GHC `
             -Speed ([int] $env:SPEED) -Threads ([int] $env:THREADS) `
             -ExpectTree $env:EXPECT_TREE -ExpectGhc $env:EXPECT_GHC -Only $env:TESTS -Make $env:MAKE_VARS
-          # make exits 2 when a test fails; that fails this step, and the summary step says which.
 
       - name: Summary
         if: always()
@@ -183,7 +172,7 @@ jobs:
             ${{ runner.temp }}/testsuite/logs/perf-metrics*.tsv
           if-no-files-found: warn
 
-      # testsuite.log is long (the timeline needs -v3); kept apart so the results above stay small.
+      # testsuite.log is long at -v3; kept apart so the results above stay small.
       - name: Upload the full log
         if: always()
         uses: actions/upload-artifact@v4

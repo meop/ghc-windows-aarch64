@@ -1,9 +1,7 @@
 name: test-packages
 
-# Builds real Haskell packages natively with a release's GHC on Windows on Arm:
-# first cabal-install itself (an x64 cabal release drives that first build
-# under emulation), then each package with that native cabal, running the
-# package's own test suites.
+# cabal publishes no Windows AArch64 build, so an x64 cabal drives the first
+# build of cabal-install under emulation.
 
 on:
   workflow_dispatch:

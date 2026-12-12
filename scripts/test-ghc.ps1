@@ -1,7 +1,3 @@
-# Runs on the Windows AArch64 host (copied there by test-on-host.sh). Unpacks
-# the distribution and checks that GHC runs natively and can build working
-# programs with its bundled toolchain. Prints PASS/FAIL per check and exits
-# nonzero if any check failed.
 param(
     [Parameter(Mandatory)] [string] $Tarball,
     [Parameter(Mandatory)] [string] $Dest
@@ -101,8 +97,7 @@ main = do
 main :: IO ()
 main = print (c_cbrt 27)'
     Check 'C FFI (cbrt)' { Invoke-Native $ghc @('-v0', 'ffi.hs', '-o', 'ffi.exe'); Invoke-Native '.\ffi.exe' @() }
-    # Milestone 3: the interpreter and Template Haskell load object code with
-    # the RTS linker.
+    # The interpreter and Template Haskell load object code with the RTS linker.
     Check 'ghc -e (interpreter)' {
         $out = Invoke-Native $ghc @('-e', 'print (sum [1 .. 10 :: Int])')
         if ($out -ne '55') { throw "got: $out" }
